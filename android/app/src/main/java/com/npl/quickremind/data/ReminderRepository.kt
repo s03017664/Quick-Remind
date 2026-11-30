@@ -45,11 +45,10 @@ class ReminderRepository(private val context: Context) {
     fun exportCsv(items: List<ReminderItem>): String {
         val header = "Icon,Title,Notes,LinkUrl,Category,DueDate,DueTime,Repeat,AdvanceDays,Completed,Deleted,UpdatedAt\n"
         val rows = items.joinToString("\n") { i ->
-            val safeTitle = i.title.replace(""", """")
-            val safeNotes = i.notes.replace(""", """").replace("
-", " ")
-            val safeLink = i.linkUrl.replace(""", """")
-            ""${i.resolvedIcon()}","$safeTitle","$safeNotes","$safeLink",${i.category},${i.dueDate ?: ""},${i.dueTime ?: ""},${i.repeatRule},${i.advanceNotifyDays},${i.isCompleted},${i.isDeleted},${i.updatedAt}"
+            val safeTitle = i.title.replace("\"", "\"\"")
+            val safeNotes = i.notes.replace("\"", "\"\"").replace("\n", " ")
+            val safeLink = i.linkUrl.replace("\"", "\"\"")
+            "\"${i.resolvedIcon()}\",\"$safeTitle\",\"$safeNotes\",\"$safeLink\",${i.category},${i.dueDate ?: ""},${i.dueTime ?: ""},${i.repeatRule},${i.advanceNotifyDays},${i.isCompleted},${i.isDeleted},${i.updatedAt}"
         }
         return "\uFEFF$header$rows"
     }

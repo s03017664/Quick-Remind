@@ -380,8 +380,7 @@ fun QuickRemindApp(
 
                             if (item.notes.isNotBlank()) {
                                 Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
-                                    Text("📝 備註：
-${item.notes}", modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
+                                    Text("📝 備註：\n${item.notes}", modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
                                 }
                             }
                             if (item.linkUrl.isNotBlank()) {

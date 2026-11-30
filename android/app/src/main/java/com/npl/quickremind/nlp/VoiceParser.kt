@@ -36,11 +36,6 @@ object VoiceParser {
     private val buyKeywords = listOf("買", "入貨", "補貨", "訂購", "網購", "超市", "要買")
     private val json = Json { ignoreUnknownKeys = true }
 
-    /**
-     * 雙引擎入口：
-     * - 預設（useAi = false 或無 Key）：即時使用強化離線廣東話引擎（0.1秒，免 VPN）
-     * - 開啟 AI 且有 Key：優先呼叫 Gemini Flash 解析；若無 VPN / 逾時 / 失敗，自動無縫跌落離線引擎
-     */
     suspend fun parseSmart(
         rawText: String,
         useAi: Boolean,
@@ -131,8 +126,8 @@ object VoiceParser {
             dtos.filter { it.title.isNotBlank() }.map { dto ->
                 val cat = if (dto.category.uppercase() == "BUY") ReminderCategory.BUY else ReminderCategory.DO
                 val rep = runCatching { RepeatRule.valueOf(dto.repeatRule.uppercase()) }.getOrDefault(RepeatRule.NONE)
-                val validDate = dto.dueDate?.takeIf { Regex("^\d{4}-\d{2}-\d{2}$").matches(it) }
-                val validTime = dto.dueTime?.takeIf { Regex("^\d{2}:\d{2}$").matches(it) }
+                val validDate = dto.dueDate?.takeIf { Regex("""^\d{4}-\d{2}-\d{2}$""").matches(it) }
+                val validTime = dto.dueTime?.takeIf { Regex("""^\d{2}:\d{2}$""").matches(it) }
                 ReminderItem(
                     title = dto.title.trim(),
                     icon = IconMapper.infer(dto.title.trim(), cat),
@@ -149,9 +144,6 @@ object VoiceParser {
         }
     }
 
-    /**
-     * 強化版離線廣東話語音解析（免 VPN、免 API、0.1秒即出）
-     */
     fun parseMultipleOffline(rawText: String, today: LocalDate = LocalDate.now()): List<ReminderItem> {
         val segments = rawText
             .split(Regex("[、，,；;]|同埋|仲有|跟住|另外|順便"))
@@ -177,22 +169,21 @@ object VoiceParser {
 
     private fun normalizeChineseDates(input: String): String {
         var s = input
-        // 轉中文月份與日期（例：十二月五號 -> 12月5號）
         val cnNum = "[一二兩两三四五六七八九十]{1,3}"
-        s = Regex("($cnNum)\s*月\s*($cnNum)\s*([號日号]?)").replace(s) { m ->
+        s = Regex("""($cnNum)\s*月\s*($cnNum)\s*([號日号]?)""").replace(s) { m ->
             val mo = chineseNumToInt(m.groupValues[1]) ?: return@replace m.value
             val da = chineseNumToInt(m.groupValues[2]) ?: return@replace m.value
             "${mo}月${da}${m.groupValues[3]}"
         }
-        s = Regex("($cnNum)\s*([日天])\s*後").replace(s) { m ->
+        s = Regex("""($cnNum)\s*([日天])\s*後""").replace(s) { m ->
             val n = chineseNumToInt(m.groupValues[1]) ?: return@replace m.value
             "${n}日後"
         }
-        s = Regex("($cnNum)\s*(?:個?禮拜|個?星期|週|周)\s*後").replace(s) { m ->
+        s = Regex("""($cnNum)\s*(?:個?禮拜|個?星期|週|周)\s*後""").replace(s) { m ->
             val n = chineseNumToInt(m.groupValues[1]) ?: return@replace m.value
             "${n}星期後"
         }
-        s = Regex("($cnNum)\s*點").replace(s) { m ->
+        s = Regex("""($cnNum)\s*點""").replace(s) { m ->
             val h = chineseNumToInt(m.groupValues[1]) ?: return@replace m.value
             "${h}點"
         }
@@ -202,14 +193,12 @@ object VoiceParser {
     fun parseSingleOffline(rawText: String, today: LocalDate = LocalDate.now()): ReminderItem {
         var text = normalizeChineseDates(rawText.trim())
 
-        // 1. 類別判斷（支援開頭明確指定「買」或「做」）
         val category = when {
-            Regex("^(?:要?做|待辦)[:：\s]?").containsMatchIn(text) -> ReminderCategory.DO
+            Regex("""^(?:要?做|待辦)[:：\s]?""").containsMatchIn(text) -> ReminderCategory.DO
             buyKeywords.any { text.contains(it) } -> ReminderCategory.BUY
             else -> ReminderCategory.DO
         }
 
-        // 2. 週期性重複判斷
         var repeatRule = RepeatRule.NONE
         when {
             Regex("每日|每天").containsMatchIn(text) -> { repeatRule = RepeatRule.DAILY; text = text.replace(Regex("每日|每天"), " ") }
@@ -217,15 +206,13 @@ object VoiceParser {
             Regex("每月|每個月").containsMatchIn(text) -> { repeatRule = RepeatRule.MONTHLY; text = text.replace(Regex("每月|每個月"), " ") }
         }
 
-        // 3. 提前預警判斷
         var advanceDays = 0
-        val advMatch = Regex("提前\s*([13一三])\s*[日天]").find(text)
+        val advMatch = Regex("""提前\s*([13一三])\s*[日天]""").find(text)
         if (advMatch != null) {
             advanceDays = chineseNumToInt(advMatch.groupValues[1]) ?: 0
             text = text.replace(advMatch.value, " ")
         }
 
-        // 4. 強化廣東話日期解析
         var parsedDate: LocalDate? = null
         var defaultTimeHint: String? = null
 
@@ -325,7 +312,6 @@ object VoiceParser {
 
         if (repeatRule != RepeatRule.NONE && parsedDate == null) parsedDate = today
 
-        // 5. 時間解析（預設 null，有講先入）
         var parsedTime: String? = defaultTimeHint
         val timeRegex = Regex("""(朝早|早上|上午|晏晝|下午|夜晚|晚上)?\s*(\d{1,2})\s*(?:點|:|時)\s*(半|\d{1,2})?\s*分?""")
         val tMatch = timeRegex.find(text)
@@ -344,9 +330,9 @@ object VoiceParser {
         }
 
         val cleanedTitle = text
-            .replace(Regex("^(?:我要|我想|記得|幫我記低|記低|提醒我|要在|要喺|要|去買|要買|買|要做|做|待辦)[:：\s]*"), "")
+            .replace(Regex("""^(?:我要|我想|記得|幫我記低|記低|提醒我|要在|要喺|要|去買|要買|買|要做|做|待辦)[:：\s]*"""), "")
             .replace(Regex("^(?:之前|前)?要"), "")
-            .replace(Regex("\\s+"), " ")
+            .replace(Regex("""\s+"""), " ")
             .trim()
             .ifEmpty { rawText.trim() }
 
