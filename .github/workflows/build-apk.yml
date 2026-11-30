@@ -1,0 +1,90 @@
+name: Build Release APK & Deploy Web PWA
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "quickremind-deploy"
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Decode Keystore (if configured)
+        run: |
+          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > android/app/release.keystore
+          fi
+
+      - name: Build Release APK
+        working-directory: android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle assembleRelease
+
+      - name: Rename APK with Version
+        run: |
+          if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
+            cp android/app/build/outputs/apk/release/app-release.apk QuickRemind-v1.6.apk
+          else
+            cp android/app/build/outputs/apk/release/app-release-unsigned.apk QuickRemind-v1.6.apk
+          fi
+
+      - name: Upload Signed APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuickRemind-v1.6
+          path: QuickRemind-v1.6.apk
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.6
+          name: 快記提醒 QuickRemind v1.6
+          body: |
+            ## v1.6 雙引擎智能語音升級
+            - **預設免 VPN 強化離線廣東話引擎**：全面支援中文數字（十二月五號）、大後日、月尾、下個月頭、X日後、兩個禮拜後、聽朝／今晚等口語，0.1 秒即出
+            - **可選 Gemini AI 語音解析引擎（需 VPN＋API Key）**：預設關閉，開啟後優先使用 `gemini-flash-latest` 精準解析複雜長句；無網絡或無 VPN 時自動無縫退回離線引擎
+            - **內置語音講法小貼士**：隨時查看最佳語音格式，準確度大幅提升
+          files: QuickRemind-v1.6.apk
+          make_latest: true
+
+  deploy-pages:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Upload Web PWA Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: 'web'
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

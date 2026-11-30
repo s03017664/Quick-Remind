@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>快記提醒 QuickRemind v1.6</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <style>
+    :root {
+      --bg:#f1f5f9; --card:#ffffff; --text:#0f172a; --muted:#64748b;
+      --primary:#4f46e5; --secondary:#7c3aed; --border:#e2e8f0; --shadow:0 4px 16px rgba(15,23,42,.06);
+    }
+    [data-theme="dark"] {
+      --bg:#0b1120; --card:#1e293b; --text:#f8fafc; --muted:#94a3b8;
+      --primary:#818cf8; --secondary:#a78bfa; --border:#334155; --shadow:0 6px 20px rgba(0,0,0,.35);
+    }
+    * { box-sizing:border-box; font-family:system-ui,-apple-system,sans-serif; }
+    body { margin:0; background:var(--bg); color:var(--text); }
+    header { display:flex; align-items:center; justify-content:space-between; padding:14px 22px; background:var(--card); border-bottom:1px solid var(--border); position:sticky; top:0; z-index:10; flex-wrap:wrap; gap:10px; box-shadow:var(--shadow); }
+    .brand { display:flex; align-items:center; gap:10px; font-weight:800; font-size:1.12rem; }
+    .brand img { width:34px; height:34px; border-radius:10px; }
+    .sync-badge { font-size:.78rem; color:var(--primary); font-weight:600; margin-left:6px; }
+    .layout { display:grid; grid-template-columns:280px 1fr; max-width:1300px; margin:0 auto; gap:20px; padding:20px; }
+    @media (max-width:768px) { .layout { grid-template-columns:1fr; padding:12px; } }
+    .panel { background:var(--card); border:1px solid var(--border); border-radius:18px; padding:18px; box-shadow:var(--shadow); }
+    button { cursor:pointer; border:1px solid var(--border); background:var(--card); color:var(--text); padding:7px 12px; border-radius:10px; font-weight:600; font-size:.86rem; }
+    button.primary { background:linear-gradient(135deg,#4f46e5,#7c3aed); color:#fff; border:none; }
+    button.active { background:var(--primary); color:#fff; border-color:var(--primary); }
+    button.voice-btn { width:100%; padding:15px; font-size:1.02rem; background:linear-gradient(135deg,#4f46e5,#7c3aed); color:#fff; border:none; border-radius:14px; box-shadow:0 8px 20px rgba(79,70,229,.28); }
+    .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    .preset-bar { display:flex; gap:6px; flex-wrap:wrap; align-items:center; padding:10px 12px; border-radius:14px; background:rgba(79,70,229,.08); margin-bottom:14px; }
+    .preset-chip { border-radius:999px; padding:5px 12px; font-size:.82rem; }
+    .item { display:flex; align-items:center; gap:12px; padding:12px 14px; border:1px solid var(--border); border-radius:16px; margin-bottom:10px; background:var(--card); box-shadow:0 2px 8px rgba(15,23,42,.04); }
+    .item.done { opacity:.58; text-decoration:line-through; }
+    .icon-avatar { width:42px; height:42px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:1.3rem; flex-shrink:0; cursor:pointer; }
+    .meta { font-size:.82rem; color:var(--muted); margin-top:3px; display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+    .note-preview { font-size:.82rem; color:var(--muted); margin-top:4px; }
+    .pill { padding:2px 8px; border-radius:999px; font-size:.75rem; font-weight:700; }
+    .pill.overdue { background:rgba(239,68,68,.15); color:#ef4444; }
+    .pill.today { background:rgba(245,158,11,.18); color:#d97706; }
+    .pill.normal { background:rgba(79,70,229,.12); color:var(--primary); }
+    .summary-box { background:linear-gradient(135deg,rgba(79,70,229,.14),rgba(124,58,237,.14)); border-radius:14px; padding:12px 14px; margin-bottom:14px; font-size:.9rem; font-weight:700; }
+    input, select { padding:9px 11px; border-radius:10px; border:1px solid var(--border); background:var(--bg); color:var(--text); }
+    .icon-grid { display:grid; grid-template-columns:repeat(6, 1fr); gap:8px; margin:10px 0; }
+    .icon-opt { font-size:1.3rem; padding:8px; border-radius:12px; text-align:center; cursor:pointer; border:1px solid var(--border); }
+    .icon-opt.sel { border-color:var(--primary); background:rgba(79,70,229,.16); }
+    #snackbar { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); background:#1e293b; color:#fff; padding:12px 18px; border-radius:12px; display:none; align-items:center; gap:14px; box-shadow:0 10px 25px rgba(0,0,0,.3); z-index:99; }
+    dialog { border:1px solid var(--border); border-radius:18px; background:var(--card); color:var(--text); max-width:500px; width:92%; padding:20px; }
+    dialog::backdrop { background:rgba(0,0,0,.5); }
+    a.link-pill { color:var(--primary); text-decoration:none; font-weight:700; font-size:.8rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <img src="icon.svg" alt="icon" />
+      快記提醒 QuickRemind v1.6
+      <span class="sync-badge" id="engineBadge">⚡ 離線免 VPN</span>
+      <span class="sync-badge" id="syncStatus"></span>
+    </div>
+    <div class="row">
+      <button onclick="document.getElementById('tipsDialog').showModal()">🎙️ 講法貼士</button>
+      <button onclick="document.getElementById('settingsDialog').showModal()">⚙️ 雙引擎 / 同步</button>
+      <button onclick="openTrash()">🗑️ 垃圾桶 (<span id="trashCount">0</span>)</button>
+      <button onclick="requestNotify()">🔔 通知</button>
+      <button onclick="toggleTheme()">🌓 主題</button>
+      <button onclick="exportJSON()">⬆️ JSON</button>
+      <button onclick="exportCSV()">📊 CSV</button>
+      <button onclick="document.getElementById('importFile').click()">⬇️ 匯入</button>
+      <input id="importFile" type="file" accept=".json" hidden onchange="importJSON(event)" />
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="panel">
+      <div class="summary-box" id="todayBanner">📅 今日到期：0 項</div>
+      <button class="voice-btn" id="voiceBtn" onclick="startVoice()">🎙️ 語音快記（按 V）</button>
+      <p style="font-size:.8rem;color:var(--muted);margin:10px 0 16px;">預設免 VPN 離線強化引擎：<br>「12月5號前 做 出中六化學卷 同埋 買 狗尿板」</p>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <button onclick="setFilter(null)">📋 全部項目</button>
+        <button onclick="setFilter('DO')">✅ 待辦（做）</button>
+        <button onclick="setFilter('BUY')">🛒 購物（買）</button>
+      </div>
+    </aside>
+
+    <section class="panel">
+      <div class="preset-bar" id="presetBar"></div>
+
+      <div class="row" style="margin-bottom:12px;">
+        <input id="searchInput" placeholder="🔍 搜尋事項或備註..." oninput="render()" style="flex:1;min-width:180px;" />
+        <button id="tf_ALL" class="active" onclick="setTimeFilter('ALL')">不限</button>
+        <button id="tf_OVERDUE" onclick="setTimeFilter('OVERDUE')">🔴 過期</button>
+        <button id="tf_TODAY" onclick="setTimeFilter('TODAY')">🟠 今日</button>
+        <button id="tf_THIS_WEEK" onclick="setTimeFilter('THIS_WEEK')">本週</button>
+      </div>
+
+      <div class="row" style="margin-bottom:8px;">
+        <button id="newIconBtn" onclick="openIconPicker(null)" title="選擇 Icon">✨</button>
+        <input id="titleInput" placeholder="手動輸入事項..." style="flex:1;min-width:170px;" />
+        <select id="catInput"><option value="DO">做</option><option value="BUY">買</option></select>
+        <input id="dateInput" type="date" />
+        <input id="timeInput" type="time" />
+        <button onclick="setQuickDate(0)">今日</button>
+        <button onclick="setQuickDate(1)">聽日</button>
+        <button class="primary" onclick="addManual()">新增</button>
+      </div>
+      <div class="row" style="margin-bottom:12px;">
+        <input id="notesInput" placeholder="📝 備註（選填）" style="flex:1;min-width:160px;" />
+        <input id="linkInput" placeholder="🔗 網址連結（選填）" style="flex:1;min-width:160px;" />
+        <select id="repeatInput">
+          <option value="NONE">不重複</option>
+          <option value="DAILY">每日</option>
+          <option value="WEEKLY">每週</option>
+          <option value="MONTHLY">每月</option>
+        </select>
+        <select id="advInput">
+          <option value="0">當日</option>
+          <option value="1">提前1日</option>
+          <option value="3">提前3日</option>
+        </select>
+      </div>
+
+      <div class="row" style="margin-bottom:14px;">
+        <span style="font-size:.85rem;color:var(--muted);">排序：</span>
+        <button onclick="setSort('DUE_DATE')">快到期</button>
+        <button onclick="setSort('CREATED_AT')">輸入日期</button>
+        <button onclick="setSort('NAME')">名稱</button>
+      </div>
+
+      <div id="activeList"></div>
+
+      <details style="margin-top:16px;">
+        <summary style="cursor:pointer;color:var(--muted);font-weight:600;" id="doneSummary">已完成紀錄 (0)</summary>
+        <div id="doneList" style="margin-top:10px;"></div>
+      </details>
+    </section>
+  </main>
+
+  <div id="snackbar">
+    <span id="snackText"></span>
+    <button class="primary" onclick="undoLastAction()">復原</button>
+  </div>
+
+  <!-- Voice Tips Dialog -->
+  <dialog id="tipsDialog">
+    <h3 style="margin-top:0;">🎙️ 語音最準講法公式</h3>
+    <p><strong>公式：[日期／重複] + [時間(可選)] + [買/做] + [事項]</strong></p>
+    <ul style="line-height:1.7;padding-left:20px;font-size:.9rem;">
+      <li>無日期購物：<code>買 狗尿板</code></li>
+      <li>指定日期：<code>12月5號前 出中六化學卷</code></li>
+      <li>口語日期：<code>月尾 交水電費</code>、<code>大後日 洗車</code>、<code>聽朝 開會</code></li>
+      <li>重複＋預警：<code>每月1號 買狗糧 提前1日</code></li>
+      <li>一次講多項：用「同埋」或「仲有」隔開即可自動拆分</li>
+    </ul>
+    <button class="primary" onclick="document.getElementById('tipsDialog').close()">明白</button>
+  </dialog>
+
+  <!-- Icon Picker Dialog -->
+  <dialog id="iconDialog">
+    <h3 style="margin-top:0;">🎨 選擇事項 Icon</h3>
+    <div class="icon-grid" id="iconGrid"></div>
+    <button onclick="document.getElementById('iconDialog').close()">關閉</button>
+  </dialog>
+
+  <!-- Preset Manager Dialog -->
+  <dialog id="presetDialog">
+    <h3 style="margin-top:0;">⚡ 管理常用購物快捷鍵</h3>
+    <div class="row" style="margin-bottom:10px;">
+      <input id="newPresetTitle" placeholder="項目名稱（例：雞蛋）" style="flex:1;" />
+      <button class="primary" onclick="addPreset()">加入</button>
+    </div>
+    <div id="presetEditList" style="max-height:240px;overflow:auto;margin-bottom:12px;"></div>
+    <button class="primary" onclick="document.getElementById('presetDialog').close()">完成</button>
+  </dialog>
+
+  <!-- Settings Dialog (Dual Engine + Gist Sync) -->
+  <dialog id="settingsDialog">
+    <h3 style="margin-top:0;">⚙️ 雙引擎語音與雲端同步</h3>
+    <div style="display:flex;flex-direction:column;gap:10px;">
+      <strong style="color:var(--primary);">🎙️ 語音引擎（預設免 VPN 離線）</strong>
+      <label style="font-size:.88rem;display:flex;align-items:center;gap:8px;">
+        <input id="useAiCheck" type="checkbox" /> 啟用 Gemini AI 語音解析（需開 VPN，失敗自動轉離線）
+      </label>
+      <input id="geminiKeyInput" type="password" placeholder="Gemini API Key (AIza... 選填)" />
+
+      <hr style="border:none;border-top:1px solid var(--border);margin:4px 0;" />
+      <strong style="color:var(--primary);">☁️ GitHub Gist 自動同步</strong>
+      <input id="gistToken" type="password" placeholder="GitHub Token (ghp_... 需勾選 gist)" />
+      <input id="gistId" placeholder="個人主 Gist ID（首次同步留空自動建立）" />
+      <input id="sharedBuyGistId" placeholder="👨‍👩‍👦 家庭共享「要買」Gist ID（選填）" />
+      <label style="font-size:.88rem;display:flex;align-items:center;gap:8px;">
+        <input id="autoSyncCheck" type="checkbox" checked /> 開啟自動靜默雙向同步
+      </label>
+      <div class="row">
+        <button class="primary" onclick="saveAllSettings(true)">🔄 儲存並立即同步</button>
+        <button onclick="saveAllSettings(false)">只儲存設定</button>
+        <button onclick="document.getElementById('settingsDialog').close()">關閉</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Trash Dialog -->
+  <dialog id="trashDialog">
+    <h3 style="margin-top:0;">🗑️ 垃圾桶</h3>
+    <div id="trashList" style="max-height:300px;overflow:auto;margin-bottom:12px;"></div>
+    <div class="row">
+      <button onclick="emptyTrash()">清空全部</button>
+      <button class="primary" onclick="document.getElementById('trashDialog').close()">關閉</button>
+    </div>
+  </dialog>
+
+  <script>
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
+    const ICON_PALETTE = ['📌','🛒','🐶','🦴','🧪','📝','📚','🏫','🚗','⛽','💊','🧻','🥛','🍎','🧴','🏠','💰','📅','📞','💻','✈️','🎁','🎂','⚡'];
+    const DEFAULT_PRESETS = [
+      { title:'狗尿板', icon:'🐶' }, { title:'狗糧', icon:'🦴' },
+      { title:'紙巾', icon:'🧻' }, { title:'鮮奶', icon:'🥛' }, { title:'洗衣液', icon:'🧴' }
+    ];
+
+    let items = JSON.parse(localStorage.getItem('quickremind_items') || '[]');
+    let presets = JSON.parse(localStorage.getItem('quickremind_presets') || 'null') || DEFAULT_PRESETS;
+    let filterCat = null, timeFilter = 'ALL', sortBy = 'DUE_DATE';
+    let lastUndoFn = null, snackTimer = null, syncDebounce = null;
+    let manualIcon = '', iconEditTargetId = null;
+
+    // Load settings (default useAi = false)
+    document.getElementById('useAiCheck').checked = localStorage.getItem('qr_use_ai') === 'true';
+    document.getElementById('geminiKeyInput').value = localStorage.getItem('qr_gemini_key') || '';
+    document.getElementById('gistToken').value = localStorage.getItem('qr_gist_token') || '';
+    document.getElementById('gistId').value = localStorage.getItem('qr_gist_id') || '';
+    document.getElementById('sharedBuyGistId').value = localStorage.getItem('qr_shared_buy_gist_id') || '';
+    document.getElementById('autoSyncCheck').checked = (localStorage.getItem('qr_auto_sync') ?? 'true') === 'true';
+
+    function updateEngineBadge() {
+      const aiOn = localStorage.getItem('qr_use_ai') === 'true' && (localStorage.getItem('qr_gemini_key') || '').trim();
+      document.getElementById('engineBadge').textContent = aiOn ? '✨ AI 語音（含離線後備）' : '⚡ 離線免 VPN';
+    }
+    updateEngineBadge();
+
+    function setQuickDate(offsetDays) {
+      const d = new Date(); d.setDate(d.getDate() + offsetDays);
+      document.getElementById('dateInput').value = d.toISOString().slice(0, 10);
+    }
+
+    function inferIcon(title, category) {
+      const t = (title || '').toLowerCase();
+      if (/狗|柴犬|尿板|寵物|獸醫/.test(t)) return '🐶';
+      if (/狗糧|零食|罐頭/.test(t)) return '🦴';
+      if (/化學|實驗|試劑|chem/.test(t)) return '🧪';
+      if (/卷|試卷|測驗|功課|評分|改簿/.test(t)) return '📝';
+      if (/書|筆記|教材|溫習/.test(t)) return '📚';
+      if (/學校|會議|家長日|外評|資訊日/.test(t)) return '🏫';
+      if (/入油|油站/.test(t)) return '⛽';
+      if (/車|泊車|洗車|保養|stepwgn/.test(t)) return '🚗';
+      if (/藥|杜蟲|心絲蟲|醫生|診所/.test(t)) return '💊';
+      if (/紙巾|廁紙|濕紙巾/.test(t)) return '🧻';
+      if (/奶|咖啡|茶|水|飲品/.test(t)) return '🥛';
+      if (/生果|菜|肉|蛋|米|麵包|超市/.test(t)) return '🍎';
+      if (/洗衣|清潔|洗潔精|沐浴|洗頭/.test(t)) return '🧴';
+      if (/交費|電費|水費|銀行|轉帳|按揭/.test(t)) return '💰';
+      if (/電話|聯絡|覆機|whatsapp/.test(t)) return '📞';
+      if (/電腦|app|程式|github|nas|備份/.test(t)) return '💻';
+      if (/旅行|機票|酒店|珠海|日本/.test(t)) return '✈️';
+      if (/禮物|生日|蛋糕/.test(t)) return '🎁';
+      return category === 'BUY' ? '🛒' : '📌';
+    }
+    const resolveIcon = (i) => i.icon || inferIcon(i.title, i.category);
+
+    function openIconPicker(itemId) {
+      iconEditTargetId = itemId;
+      const current = itemId ? resolveIcon(items.find(i => i.id === itemId)) : manualIcon;
+      document.getElementById('iconGrid').innerHTML = ICON_PALETTE.map(ic => `
+        <div class="icon-opt ${ic === current ? 'sel' : ''}" onclick="pickIcon('${ic}')">${ic}</div>
+      `).join('');
+      document.getElementById('iconDialog').showModal();
+    }
+
+    function pickIcon(emoji) {
+      if (iconEditTargetId) {
+        const ts = Date.now();
+        items = items.map(i => i.id === iconEditTargetId ? { ...i, icon: emoji, updatedAt: ts } : i);
+        save();
+      } else {
+        manualIcon = emoji;
+        document.getElementById('newIconBtn').textContent = emoji;
+      }
+      document.getElementById('iconDialog').close();
+    }
+
+    const setSyncStatus = (msg) => { document.getElementById('syncStatus').textContent = msg; };
+
+    function mergeItems(localList, remoteList) {
+      const map = new Map();
+      for (const item of remoteList) map.set(item.id, item);
+      for (const item of localList) {
+        const ex = map.get(item.id);
+        if (!ex) map.set(item.id, item);
+        else {
+          const lTs = Math.max(item.updatedAt || 0, item.createdAt || 0, item.completedAt || 0, item.deletedAt || 0);
+          const rTs = Math.max(ex.updatedAt || 0, ex.createdAt || 0, ex.completedAt || 0, ex.deletedAt || 0);
+          if (lTs >= rTs) map.set(item.id, item);
+        }
+      }
+      return Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    }
+
+    const save = (triggerSync = true) => {
+      localStorage.setItem('quickremind_items', JSON.stringify(items));
+      render();
+      if (triggerSync) scheduleAutoSync();
+    };
+
+    const savePresets = () => { localStorage.setItem('quickremind_presets', JSON.stringify(presets)); renderPresets(); };
+
+    function quickBuy(title, icon) {
+      const ts = Date.now();
+      items.unshift({
+        id: crypto.randomUUID(), title, icon, notes:'', linkUrl:'', category: 'BUY', dueDate: null, dueTime: null,
+        repeatRule: 'NONE', advanceNotifyDays: 0, isCompleted: false, isPinned: false, isDeleted: false,
+        createdAt: ts, updatedAt: ts, completedAt: null, deletedAt: null
+      });
+      save();
+      showSnackbar(`已加入購物清單：${icon} ${title}`, null);
+    }
+
+    function openPresetManager() {
+      document.getElementById('presetEditList').innerHTML = presets.map((p, idx) => `
+        <div class="item"><div style="flex:1;">${p.icon} ${p.title}</div><button onclick="removePreset(${idx})">移除</button></div>
+      `).join('');
+      document.getElementById('presetDialog').showModal();
+    }
+    function addPreset() {
+      const title = document.getElementById('newPresetTitle').value.trim();
+      if (!title) return;
+      presets.push({ title, icon: inferIcon(title, 'BUY') });
+      document.getElementById('newPresetTitle').value = '';
+      savePresets(); openPresetManager();
+    }
+    function removePreset(idx) { presets.splice(idx, 1); savePresets(); openPresetManager(); }
+
+    function renderPresets() {
+      document.getElementById('presetBar').innerHTML =
+        `<span style="font-size:.82rem;font-weight:700;color:var(--primary);">⚡ 快捷買：</span>` +
+        presets.map(p => `<button class="preset-chip" onclick="quickBuy('${p.title.replace(/'/g,"\'")}','${p.icon}')">${p.icon} ${p.title}</button>`).join('') +
+        `<button class="preset-chip" onclick="openPresetManager()">+ 自訂</button>`;
+    }
+
+    function scheduleAutoSync() {
+      const token = localStorage.getItem('qr_gist_token') || '';
+      const autoOn = (localStorage.getItem('qr_auto_sync') ?? 'true') === 'true';
+      if (!token || !autoOn) return;
+      clearTimeout(syncDebounce);
+      setSyncStatus('☁️ 等待同步...');
+      syncDebounce = setTimeout(() => syncBidirectional(true), 3000);
+    }
+
+    async function syncSingleGist(token, gistId, fileName, desc, localSubset) {
+      let merged = localSubset;
+      if (gistId) {
+        const getRes = await fetch(`https://api.github.com/gists/${gistId}`, { headers: { Authorization: `Bearer ${token}` } });
+        if (!getRes.ok) throw new Error('讀取雲端失敗');
+        const gData = await getRes.json();
+        const raw = gData.files?.[fileName]?.content;
+        if (raw) merged = mergeItems(localSubset, JSON.parse(raw).items || []);
+      }
+      const payload = { app: 'QuickRemind', version: '1.6', exportedAt: Date.now(), items: merged };
+      const body = { description: desc, files: { [fileName]: { content: JSON.stringify(payload, null, 2) } } };
+      if (!gistId) body.public = false;
+      const putRes = await fetch(gistId ? `https://api.github.com/gists/${gistId}` : 'https://api.github.com/gists', {
+        method: gistId ? 'PATCH' : 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      if (!putRes.ok) throw new Error('上傳雲端失敗，請檢查 Token 權限');
+      const pData = await putRes.json();
+      return { id: pData.id || gistId, merged };
+    }
+
+    async function syncBidirectional(silent = false) {
+      const token = (localStorage.getItem('qr_gist_token') || '').trim();
+      const gistId = (localStorage.getItem('qr_gist_id') || '').trim();
+      const sharedBuyId = (localStorage.getItem('qr_shared_buy_gist_id') || '').trim();
+      if (!token) { if (!silent) alert('請先填寫 GitHub Token（需勾選 gist 權限）'); return; }
+      setSyncStatus('☁️ 同步中...');
+      try {
+        if (!sharedBuyId) {
+          const res = await syncSingleGist(token, gistId, 'quickremind_data.json', 'QuickRemind v1.6 Cloud Sync', items);
+          localStorage.setItem('qr_gist_id', res.id);
+          document.getElementById('gistId').value = res.id;
+          items = res.merged;
+        } else {
+          const resDo = await syncSingleGist(token, gistId, 'quickremind_data.json', 'QuickRemind v1.6 Personal DO', items.filter(i => i.category === 'DO'));
+          const resBuy = await syncSingleGist(token, sharedBuyId, 'quickremind_shared_buy.json', 'QuickRemind v1.6 Shared Family BUY', items.filter(i => i.category === 'BUY'));
+          localStorage.setItem('qr_gist_id', resDo.id);
+          document.getElementById('gistId').value = resDo.id;
+          items = [...resDo.merged, ...resBuy.merged].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        }
+        save(false);
+        const now = new Date();
+        setSyncStatus(`☁️ ${sharedBuyId ? '家庭共享' : '已同步'} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`);
+        if (!silent) alert(`智能雙向同步完成！共 ${items.length} 項紀錄。`);
+      } catch (err) {
+        setSyncStatus('⚠️ 同步失敗');
+        if (!silent) alert(err.message);
+      }
+    }
+
+    function saveAllSettings(runSync) {
+      localStorage.setItem('qr_use_ai', document.getElementById('useAiCheck').checked ? 'true' : 'false');
+      localStorage.setItem('qr_gemini_key', document.getElementById('geminiKeyInput').value.trim());
+      localStorage.setItem('qr_gist_token', document.getElementById('gistToken').value.trim());
+      localStorage.setItem('qr_gist_id', document.getElementById('gistId').value.trim());
+      localStorage.setItem('qr_shared_buy_gist_id', document.getElementById('sharedBuyGistId').value.trim());
+      localStorage.setItem('qr_auto_sync', document.getElementById('autoSyncCheck').checked ? 'true' : 'false');
+      updateEngineBadge();
+      document.getElementById('settingsDialog').close();
+      if (runSync) syncBidirectional(false);
+    }
+
+    const toggleTheme = () => {
+      const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem('quickremind_theme', next);
+    };
+    if (localStorage.getItem('quickremind_theme') === 'dark') document.documentElement.dataset.theme = 'dark';
+
+    const repeatLabels = { NONE:'不重複', DAILY:'每日', WEEKLY:'每週', MONTHLY:'每月' };
+
+    function showSnackbar(msg, undoFn) {
+      lastUndoFn = undoFn;
+      document.getElementById('snackText').textContent = msg;
+      const bar = document.getElementById('snackbar');
+      bar.querySelector('button').style.display = undoFn ? 'inline-block' : 'none';
+      bar.style.display = 'flex';
+      clearTimeout(snackTimer);
+      snackTimer = setTimeout(() => { bar.style.display = 'none'; lastUndoFn = null; }, 5000);
+    }
+    function undoLastAction() { if (lastUndoFn) lastUndoFn(); document.getElementById('snackbar').style.display = 'none'; }
+
+    // 強化離線中文數字轉換
+    function cnToNum(str) {
+      if (/^\d+$/.test(str)) return Number(str);
+      const map = { 零:0, 一:1, 二:2, 兩:2, 两:2, 三:3, 四:4, 五:5, 六:6, 七:7, 八:8, 九:9 };
+      if (str === '十') return 10;
+      if (str.includes('十')) {
+        const [a, b] = str.split('十');
+        const t = a ? map[a] : 1;
+        const o = b ? map[b] : 0;
+        return t * 10 + o;
+      }
+      return map[str] ?? null;
+    }
+
+    function normalizeCn(s) {
+      const cn = '[一二兩两三四五六七八九十]{1,3}';
+      s = s.replace(new RegExp(`(${cn})\\s*月\\s*(${cn})\\s*([號日号]?)`, 'g'), (_, a, b, u) => `${cnToNum(a)}月${cnToNum(b)}${u}`);
+      s = s.replace(new RegExp(`(${cn})\\s*[日天]後`, 'g'), (_, a) => `${cnToNum(a)}日後`);
+      s = s.replace(new RegExp(`(${cn})\\s*(?:個?禮拜|個?星期|週|周)後`, 'g'), (_, a) => `${cnToNum(a)}星期後`);
+      s = s.replace(new RegExp(`(${cn})\\s*點`, 'g'), (_, a) => `${cnToNum(a)}點`);
+      return s;
+    }
+
+    function parseVoiceBatchOffline(raw) {
+      const parts = raw.split(/[、，,；;]|同埋|仲有|跟住|另外|順便/).map(s => s.trim()).filter(s => s.length >= 2);
+      return (parts.length ? parts : [raw]).map(parseVoiceSingleOffline);
+    }
+
+    function parseVoiceSingleOffline(raw) {
+      let text = normalizeCn(raw.trim());
+      const buyWords = ['買','入貨','補貨','訂購','網購','超市','要買'];
+      const category = /^(?:要?做|待辦)[:：\s]?/.test(text) ? 'DO' : (buyWords.some(w => text.includes(w)) ? 'BUY' : 'DO');
+      let dueDate = null, dueTime = null, repeatRule = 'NONE', advanceNotifyDays = 0;
+      const now = new Date();
+      const fmt = d => d.toISOString().slice(0, 10);
+
+      if (/每日|每天/.test(text)) { repeatRule = 'DAILY'; text = text.replace(/每日|每天/, ' '); }
+      else if (/每星期|每禮拜|每週|每周/.test(text)) { repeatRule = 'WEEKLY'; text = text.replace(/每星期|每禮拜|每週|每周/, ' '); }
+      else if (/每月|每個月/.test(text)) { repeatRule = 'MONTHLY'; text = text.replace(/每月|每個月/, ' '); }
+
+      const adv = text.match(/提前\s*([13一三])\s*[日天]/);
+      if (adv) { advanceNotifyDays = cnToNum(adv[1]) || 0; text = text.replace(adv[0], ' '); }
+
+      const md = text.match(/(\d{1,2})\s*月\s*(\d{1,2})\s*[號日号]?(?:之前|前|當日)?/);
+      const nmd = text.match(/下個?月\s*(\d{1,2})\s*[號日号]?(?:之前|前)?/);
+      const ad = text.match(/(\d{1,2})\s*[日天]後/);
+      const aw = text.match(/(\d{1,2})\s*(?:個?禮拜|個?星期|週|周)後/);
+
+      if (md) {
+        let y = now.getFullYear(), m = Number(md[1]), d = Number(md[2]);
+        let dt = new Date(y, m - 1, d);
+        if (dt < new Date(y, now.getMonth(), now.getDate())) dt.setFullYear(y + 1);
+        dueDate = fmt(dt); text = text.replace(md[0], ' ');
+      } else if (nmd) {
+        const dt = new Date(now.getFullYear(), now.getMonth() + 1, Number(nmd[1]));
+        dueDate = fmt(dt); text = text.replace(nmd[0], ' ');
+      } else if (/下個?月頭|下月初/.test(text)) {
+        dueDate = fmt(new Date(now.getFullYear(), now.getMonth() + 1, 1));
+        text = text.replace(/下個?月頭|下月初/, ' ');
+      } else if (/月尾|月底/.test(text)) {
+        dueDate = fmt(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+        text = text.replace(/月尾|月底/, ' ');
+      } else if (ad) {
+        const dt = new Date(now); dt.setDate(dt.getDate() + Number(ad[1]));
+        dueDate = fmt(dt); text = text.replace(ad[0], ' ');
+      } else if (aw) {
+        const dt = new Date(now); dt.setDate(dt.getDate() + Number(aw[1]) * 7);
+        dueDate = fmt(dt); text = text.replace(aw[0], ' ');
+      } else if (/大後日|大後天/.test(text)) {
+        const dt = new Date(now); dt.setDate(dt.getDate() + 3); dueDate = fmt(dt); text = text.replace(/大後日|大後天/, ' ');
+      } else if (/後日|後天/.test(text)) {
+        const dt = new Date(now); dt.setDate(dt.getDate() + 2); dueDate = fmt(dt); text = text.replace(/後日|後天/, ' ');
+      } else if (/聽朝|明早/.test(text)) {
+        const dt = new Date(now); dt.setDate(dt.getDate() + 1); dueDate = fmt(dt); dueTime = '09:00'; text = text.replace(/聽朝|明早/, ' ');
+      } else if (/聽晚|明晚/.test(text)) {
+        const dt = new Date(now); dt.setDate(dt.getDate() + 1); dueDate = fmt(dt); dueTime = '20:00'; text = text.replace(/聽晚|明晚/, ' ');
+      } else if (/聽日|明日|明天/.test(text)) {
+        const dt = new Date(now); dt.setDate(dt.getDate() + 1); dueDate = fmt(dt); text = text.replace(/聽日|明日|明天/, ' ');
+      } else if (/今晚/.test(text)) {
+        dueDate = fmt(now); dueTime = '20:00'; text = text.replace(/今晚/, ' ');
+      } else if (/今朝|今日|今天/.test(text)) {
+        dueDate = fmt(now); text = text.replace(/今朝|今日|今天/, ' ');
+      }
+
+      if (repeatRule !== 'NONE' && !dueDate) dueDate = fmt(now);
+
+      const tm = text.match(/(朝早|早上|上午|晏晝|下午|夜晚|晚上)?\s*(\d{1,2})\s*(?:點|:|時)\s*(半|\d{1,2})?\s*分?/);
+      if (tm) {
+        let h = Number(tm[2]), min = tm[3] === '半' ? 30 : (tm[3] ? Number(tm[3]) : 0);
+        if (['晏晝','下午','夜晚','晚上'].includes(tm[1]) && h >= 1 && h <= 11) h += 12;
+        dueTime = `${String(h).padStart(2,'0')}:${String(min).padStart(2,'0')}`;
+        text = text.replace(tm[0], ' ');
+      }
+
+      const title = text.replace(/^(?:我要|我想|記得|幫我記低|記低|提醒我|要在|要喺|要|去買|要買|買|要做|做|待辦)[:：\s]*/, '')
+                        .replace(/^(?:之前|前)?要/, '').replace(/\s+/g, ' ').trim() || raw;
+      const ts = Date.now();
+      return { id: crypto.randomUUID(), title, icon: inferIcon(title, category), notes:'', linkUrl:'', category, dueDate, dueTime, repeatRule, advanceNotifyDays, isCompleted: false, isPinned: false, isDeleted: false, createdAt: ts, updatedAt: ts, completedAt: null, deletedAt: null };
+    }
+
+    async function parseVoiceSmart(spoken) {
+      const useAi = localStorage.getItem('qr_use_ai') === 'true';
+      const apiKey = (localStorage.getItem('qr_gemini_key') || '').trim();
+      if (useAi && apiKey) {
+        try {
+          const todayStr = new Date().toISOString().slice(0, 10);
+          const prompt = `你是香港廣東話待辦與購物提醒解析助手。今日日期：${todayStr}。請將以下語音拆解為純 JSON 陣列（欄位：title, category("BUY"或"DO"), dueDate("YYYY-MM-DD"或null), dueTime("HH:mm"或null), repeatRule("NONE"|"DAILY"|"WEEKLY"|"MONTHLY"), advanceNotifyDays(0|1|3), notes）：${spoken}`;
+          const ctrl = new AbortController();
+          setTimeout(() => ctrl.abort(), 7000);
+          const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${apiKey}`, {
+            method: 'POST', signal: ctrl.signal,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.1 } })
+          });
+          if (!res.ok) throw new Error();
+          const data = await res.json();
+          const txt = data.candidates?.[0]?.content?.parts?.[0]?.text?.replace(/```json|```/g, '').trim();
+          const arr = JSON.parse(txt);
+          const ts = Date.now();
+          const parsed = arr.filter(x => x.title).map(x => {
+            const cat = (x.category || '').toUpperCase() === 'BUY' ? 'BUY' : 'DO';
+            return {
+              id: crypto.randomUUID(), title: x.title.trim(), icon: inferIcon(x.title, cat),
+              notes: x.notes || '', linkUrl: '', category: cat,
+              dueDate: x.dueDate || null, dueTime: x.dueTime || null,
+              repeatRule: x.repeatRule || 'NONE', advanceNotifyDays: Number(x.advanceNotifyDays) || 0,
+              isCompleted: false, isPinned: false, isDeleted: false, createdAt: ts, updatedAt: ts, completedAt: null, deletedAt: null
+            };
+          });
+          if (parsed.length) return { batch: parsed, msg: `✨ AI 解析：已新增 ${parsed.length} 項` };
+        } catch {
+          const batch = parseVoiceBatchOffline(spoken);
+          return { batch, msg: 'AI 連線失敗（可能未開 VPN），已自動轉用離線引擎' };
+        }
+      }
+      const batch = parseVoiceBatchOffline(spoken);
+      return { batch, msg: `⚡ 離線解析：已新增 ${batch.length} 項` };
+    }
+
+    function startVoice() {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) return alert('此瀏覽器不支援語音輸入，請用 Chrome / Edge。');
+      const rec = new SR();
+      rec.lang = 'yue-Hant-HK';
+      document.getElementById('voiceBtn').textContent = '🔴 聆聽中... 請說話';
+      rec.onresult = async e => {
+        document.getElementById('voiceBtn').textContent = '⏳ 解析中...';
+        const { batch, msg } = await parseVoiceSmart(e.results[0][0].transcript);
+        items = [...batch, ...items];
+        save();
+        showSnackbar(msg, null);
+        document.getElementById('voiceBtn').textContent = '🎙️ 語音快記（按 V）';
+      };
+      rec.onend = () => {
+        if (document.getElementById('voiceBtn').textContent.includes('聆聽中')) {
+          document.getElementById('voiceBtn').textContent = '🎙️ 語音快記（按 V）';
+        }
+      };
+      rec.start();
+    }
+
+    function addManual() {
+      const title = document.getElementById('titleInput').value.trim();
+      if (!title) return;
+      const category = document.getElementById('catInput').value;
+      const ts = Date.now();
+      items.unshift({
+        id: crypto.randomUUID(), title,
+        icon: manualIcon || inferIcon(title, category),
+        notes: document.getElementById('notesInput').value.trim(),
+        linkUrl: document.getElementById('linkInput').value.trim(),
+        category,
+        dueDate: document.getElementById('dateInput').value || null,
+        dueTime: document.getElementById('timeInput').value || null,
+        repeatRule: document.getElementById('repeatInput').value,
+        advanceNotifyDays: Number(document.getElementById('advInput').value),
+        isCompleted: false, isPinned: false, isDeleted: false, createdAt: ts, updatedAt: ts, completedAt: null, deletedAt: null
+      });
+      document.getElementById('titleInput').value = '';
+      document.getElementById('notesInput').value = '';
+      document.getElementById('linkInput').value = '';
+      manualIcon = '';
+      document.getElementById('newIconBtn').textContent = '✨';
+      save();
+    }
+
+    function toggleDone(id) {
+      const prev = JSON.parse(JSON.stringify(items));
+      const target = items.find(i => i.id === id);
+      if (!target) return;
+      const ts = Date.now();
+      const becomingDone = !target.isCompleted;
+      items = items.map(i => i.id === id ? { ...i, isCompleted: becomingDone, completedAt: becomingDone ? ts : null, updatedAt: ts } : i);
+
+      if (becomingDone && target.repeatRule && target.repeatRule !== 'NONE') {
+        const dt = target.dueDate ? new Date(target.dueDate) : new Date();
+        if (target.repeatRule === 'DAILY') dt.setDate(dt.getDate() + 1);
+        if (target.repeatRule === 'WEEKLY') dt.setDate(dt.getDate() + 7);
+        if (target.repeatRule === 'MONTHLY') dt.setMonth(dt.getMonth() + 1);
+        items.unshift({ ...target, id: crypto.randomUUID(), dueDate: dt.toISOString().slice(0,10), isCompleted: false, completedAt: null, createdAt: ts, updatedAt: ts });
+      }
+      save();
+      if (becomingDone) showSnackbar(`已完成：${resolveIcon(target)} ${target.title}`, () => { items = prev; save(); });
+    }
+
+    function softDelete(id) {
+      const prev = JSON.parse(JSON.stringify(items));
+      const target = items.find(i => i.id === id);
+      const ts = Date.now();
+      items = items.map(i => i.id === id ? { ...i, isDeleted: true, deletedAt: ts, updatedAt: ts } : i);
+      save();
+      showSnackbar(`已移至垃圾桶：${resolveIcon(target)} ${target.title}`, () => { items = prev; save(); });
+    }
+
+    function openTrash() {
+      const trashed = items.filter(i => i.isDeleted);
+      document.getElementById('trashList').innerHTML = trashed.map(i => `
+        <div class="item">
+          <div style="flex:1;">${resolveIcon(i)} ${i.title}</div>
+          <button onclick="restoreItem('${i.id}')">復原</button>
+          <button onclick="permDelete('${i.id}')">永久刪除</button>
+        </div>
+      `).join('') || '<p style="color:var(--muted);">垃圾桶是空的。</p>';
+      document.getElementById('trashDialog').showModal();
+    }
+
+    function restoreItem(id) { const ts = Date.now(); items = items.map(i => i.id === id ? { ...i, isDeleted: false, deletedAt: null, updatedAt: ts } : i); save(); openTrash(); }
+    function permDelete(id) { items = items.filter(i => i.id !== id); save(); openTrash(); }
+    function emptyTrash() { items = items.filter(i => !i.isDeleted); save(); document.getElementById('trashDialog').close(); }
+
+    function snooze(id) {
+      const ts = Date.now();
+      items = items.map(i => {
+        if (i.id !== id) return i;
+        const d = i.dueDate ? new Date(i.dueDate) : new Date();
+        d.setDate(d.getDate() + 1);
+        return { ...i, dueDate: d.toISOString().slice(0, 10), updatedAt: ts };
+      });
+      save();
+    }
+
+    function setFilter(c) { filterCat = c; render(); }
+    function setSort(s) { sortBy = s; render(); }
+    function setTimeFilter(tf) {
+      timeFilter = tf;
+      ['ALL','OVERDUE','TODAY','THIS_WEEK'].forEach(k => document.getElementById('tf_'+k).classList.toggle('active', k === tf));
+      render();
+    }
+
+    function exportJSON() {
+      const payload = { app: 'QuickRemind', version: '1.6', exportedAt: Date.now(), items };
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
+      a.download = `QuickRemind-v1.6-${new Date().toISOString().slice(0,10)}.json`;
+      a.click();
+    }
+
+    function exportCSV() {
+      const header = 'Icon,Title,Notes,LinkUrl,Category,DueDate,DueTime,Repeat,AdvanceDays,Completed,Deleted,UpdatedAt\n';
+      const rows = items.map(i => `"${resolveIcon(i)}","${i.title.replace(/"/g,'""')}","${(i.notes||'').replace(/"/g,'""')}","${(i.linkUrl||'').replace(/"/g,'""')}",${i.category},${i.dueDate||''},${i.dueTime||''},${i.repeatRule||'NONE'},${i.advanceNotifyDays||0},${i.isCompleted},${!!i.isDeleted},${i.updatedAt||''}`).join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\uFEFF' + header + rows], { type: 'text/csv;charset=utf-8' }));
+      a.download = `QuickRemind-v1.6-${new Date().toISOString().slice(0,10)}.csv`;
+      a.click();
+    }
+
+    function importJSON(e) {
+      const file = e.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(reader.result);
+          if (!Array.isArray(data.items)) throw new Error();
+          const overwrite = confirm('按「確定」覆蓋現有資料；按「取消」按時間戳智能合併。');
+          items = overwrite ? data.items : mergeItems(items, data.items);
+          save();
+        } catch { alert('匯入失敗：檔案格式不正確。'); }
+      };
+      reader.readAsText(file);
+    }
+
+    function requestNotify() { if ('Notification' in window) Notification.requestPermission(); }
+
+    function render() {
+      const today = new Date().toISOString().slice(0, 10);
+      const weekDt = new Date(); weekDt.setDate(weekDt.getDate() + 7);
+      const weekEnd = weekDt.toISOString().slice(0, 10);
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+
+      const liveItems = items.filter(i => !i.isDeleted);
+      const dueToday = liveItems.filter(i => !i.isCompleted && i.dueDate === today).length;
+      const overdueCount = liveItems.filter(i => !i.isCompleted && i.dueDate && i.dueDate < today).length;
+      document.getElementById('todayBanner').textContent = `📅 今日 ${dueToday} 項 • 🔴 過期 ${overdueCount} 項 • 待辦 ${liveItems.filter(i=>!i.isCompleted).length} 項`;
+      document.getElementById('trashCount').textContent = items.filter(i => i.isDeleted).length;
+
+      const active = liveItems.filter(i => {
+        if (i.isCompleted) return false;
+        if (filterCat && i.category !== filterCat) return false;
+        if (q && !i.title.toLowerCase().includes(q) && !(i.notes || '').toLowerCase().includes(q)) return false;
+        if (timeFilter === 'OVERDUE') return i.dueDate && i.dueDate < today;
+        if (timeFilter === 'TODAY') return i.dueDate === today;
+        if (timeFilter === 'THIS_WEEK') return i.dueDate && i.dueDate >= today && i.dueDate <= weekEnd;
+        return true;
+      }).sort((a, b) => {
+        if (a.isPinned !== b.isPinned) return b.isPinned - a.isPinned;
+        if (sortBy === 'DUE_DATE') return (a.dueDate || '9999-99-99').localeCompare(b.dueDate || '9999-99-99');
+        if (sortBy === 'NAME') return a.title.localeCompare(b.title, 'zh-Hant');
+        return b.createdAt - a.createdAt;
+      });
+
+      const done = liveItems.filter(i => i.isCompleted && (!q || i.title.toLowerCase().includes(q)));
+
+      document.getElementById('activeList').innerHTML = active.map(i => {
+        const ic = resolveIcon(i);
+        const pillCls = i.dueDate && i.dueDate < today ? 'overdue' : (i.dueDate === today ? 'today' : 'normal');
+        const bgTint = pillCls === 'overdue' ? 'rgba(239,68,68,.15)' : (pillCls === 'today' ? 'rgba(245,158,11,.16)' : 'rgba(79,70,229,.12)');
+        const safeUrl = i.linkUrl ? (i.linkUrl.startsWith('http') ? i.linkUrl : 'https://' + i.linkUrl) : '';
+        return `
+        <div class="item">
+          <input type="checkbox" onchange="toggleDone('${i.id}')" />
+          <div class="icon-avatar" style="background:${bgTint};" onclick="openIconPicker('${i.id}')" title="點擊更換 Icon">${ic}</div>
+          <div style="flex:1;">
+            <div>${i.isPinned ? '📌 ' : ''}<strong>${i.title}</strong></div>
+            <div class="meta">
+              <span class="pill ${pillCls}">${i.category === 'BUY' ? '要買' : '要做'}</span>
+              ${i.dueDate ? `<span class="pill ${pillCls}">📅 ${i.dueDate}${i.dueTime ? ' ' + i.dueTime : ''}</span>` : ''}
+              ${i.repeatRule && i.repeatRule !== 'NONE' ? `<span>🔁 ${repeatLabels[i.repeatRule]}</span>` : ''}
+              ${i.advanceNotifyDays > 0 ? `<span>🔔 提前${i.advanceNotifyDays}日</span>` : ''}
+              ${safeUrl ? `<a class="link-pill" href="${safeUrl}" target="_blank" rel="noopener">🔗 開啟連結</a>` : ''}
+            </div>
+            ${i.notes ? `<div class="note-preview">📝 ${i.notes}</div>` : ''}
+          </div>
+          ${i.dueDate ? `<button onclick="snooze('${i.id}')">+1日</button>` : ''}
+          <button onclick="softDelete('${i.id}')">🗑️</button>
+        </div>`;
+      }).join('') || '<p style="color:var(--muted);">暫時無符合條件的待辦事項 🎉</p>';
+
+      document.getElementById('doneSummary').textContent = `已完成紀錄 (${done.length})`;
+      document.getElementById('doneList').innerHTML = done.map(i => `
+        <div class="item done">
+          <input type="checkbox" checked onchange="toggleDone('${i.id}')" />
+          <div class="icon-avatar" style="background:rgba(16,185,129,.14);">${resolveIcon(i)}</div>
+          <div style="flex:1;">${i.title}</div>
+          <button onclick="softDelete('${i.id}')">🗑️</button>
+        </div>
+      `).join('');
+    }
+
+    document.addEventListener('keydown', e => {
+      if (e.key.toLowerCase() === 'v' && !['INPUT','TEXTAREA'].includes(document.activeElement.tagName)) startVoice();
+    });
+
+    renderPresets();
+    render();
+    if ((localStorage.getItem('qr_auto_sync') ?? 'true') === 'true' && localStorage.getItem('qr_gist_token') && localStorage.getItem('qr_gist_id')) {
+      syncBidirectional(true);
+    }
+  </script>
+</body>
+</html>

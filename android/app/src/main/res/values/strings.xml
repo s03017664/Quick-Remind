@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">快記提醒 v1.6</string>
+    <string name="widget_desc">顯示前 3 項待辦事項、支援桌面直接打剔及一鍵語音快記</string>
+</resources>
